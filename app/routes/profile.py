@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.models.users import User
 from app.core.auth import validate_user
 from app.schemas.profile import UpdateName
+from app.utils import generate_image_url, is_valid_image, upload_image, delete_file
 from app.database import get_db
 from app.config import BASE_DIR
 
@@ -53,3 +54,32 @@ def update_name(request: Request, payload: UpdateName, db: Session = Depends(get
     return {"first_name": payload.first_name, "last_name": payload.last_name}
 
 
+@router.post("/upload_pfp")
+def upload_picture(request: Request,
+               pfp: UploadFile = File(...),
+               db: Session = Depends(get_db)):
+
+    token = request.cookies.get("access_token")
+    user_id, user_role = validate_user(token)
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    if user.role != "user":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
+    if not user.is_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
+
+    if not is_valid_image(pfp):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST)
+
+    public_id = upload_image(pfp, "users_pfp")
+    if user.pfp_public_id is not None:
+        delete_file(user.pfp_public_id, "image")
+    user.pfp_public_id = public_id
+    try:
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    return {"pfp_url": generate_image_url(public_id)}

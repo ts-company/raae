@@ -13,4 +13,5 @@ class User(Base):
     role = Column(String, nullable=False)
     balance = Column(Numeric(24, 2), nullable=False)
     date_joined = Column(DateTime, nullable=False)
+    pfp_public_id = Column(String, nullable=True)
     is_active = Column(Boolean, nullable=False)
